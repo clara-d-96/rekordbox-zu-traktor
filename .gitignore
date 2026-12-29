@@ -1,0 +1,18 @@
+# Private Bibliotheksdaten nie hochladen
+*.nml
+*.xml
+*.tmp
+
+# Audiodateien
+*.mp3
+*.wav
+*.aif
+*.aiff
+*.flac
+*.m4a
+
+# Python und Editor
+__pycache__/
+*.pyc
+.venv/
+.vscode/
