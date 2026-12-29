@@ -1041,18 +1041,22 @@ SYMBOL_NAME = "Rekordbox - Traktor"
 
 def desktop_symbol():
     """Windows-Verknüpfung auf dem Desktop anlegen, die ohne Konsolenfenster startet."""
-    programm = os.path.abspath(__file__)
-    python = Path(sys.executable)
-    ohne_konsole = python.with_name("pythonw.exe")
+    if getattr(sys, "frozen", False):          # läuft als fertige .exe
+        programm = start = os.path.abspath(sys.executable)
+        argumente = ""
+    else:
+        programm = os.path.abspath(__file__)
+        ohne_konsole = Path(sys.executable).with_name("pythonw.exe")
+        start = str(ohne_konsole if ohne_konsole.exists() else sys.executable)
+        argumente = f'"{programm}"'
     # Pfade als Umgebungsvariablen, damit Leer- und Sonderzeichen keine Rolle spielen
-    werte = {"RZT_PYTHON": str(ohne_konsole if ohne_konsole.exists() else python),
-             "RZT_PROGRAMM": programm, "RZT_ORDNER": os.path.dirname(programm),
+    werte = {"RZT_START": start, "RZT_ARGUMENTE": argumente, "RZT_ORDNER": os.path.dirname(programm),
              "RZT_NAME": SYMBOL_NAME + ".lnk"}
     skript = ("$ErrorActionPreference = 'Stop'; "
               "$ziel = Join-Path ([Environment]::GetFolderPath('Desktop')) $env:RZT_NAME; "
               "$v = (New-Object -ComObject WScript.Shell).CreateShortcut($ziel); "
-              "$v.TargetPath = $env:RZT_PYTHON; "
-              "$v.Arguments = '\"' + $env:RZT_PROGRAMM + '\"'; "
+              "$v.TargetPath = $env:RZT_START; "
+              "$v.Arguments = [string]$env:RZT_ARGUMENTE; "
               "$v.WorkingDirectory = $env:RZT_ORDNER; "
               "$v.Save()")
     try:

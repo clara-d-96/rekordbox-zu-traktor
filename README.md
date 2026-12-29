@@ -2,7 +2,7 @@
 
 Überträgt Beatgrids, Cue-Points und Playlists zwischen Rekordbox und Traktor Pro, in beide Richtungen. Mit einfachem Fenster auf Deutsch oder Englisch, ohne zusätzliche Python-Pakete.
 
-*Transfers beatgrids, cue points, loops, keys, ratings and playlists between Rekordbox and Traktor Pro, in both directions. The window is available in German and English: start it with `python rekordbox_zu_traktor.py` and pick the language at the top right.*
+*Transfers beatgrids, cue points, loops, keys, ratings and playlists between Rekordbox and Traktor Pro, in both directions. The window is available in German and English: download the Windows app from [Releases](../../releases/latest) or run `python rekordbox_zu_traktor.py`, then pick the language at the top right.*
 
 ## Was übertragen wird
 
@@ -21,7 +21,9 @@ Nicht übertragen werden Wellenformen, die Phrasenanalyse, Smart-Playlists und S
 
 ## Benutzung
 
-Benötigt wird [Python](https://www.python.org/downloads/) 3.8 oder neuer. Start:
+**Windows, ohne Installation:** Unter [Releases](../../releases/latest) die `Rekordbox-Traktor.exe` herunterladen und doppelklicken. Das Programm ist nicht signiert, deshalb kann Windows beim ersten Start warnen.
+
+**Mit Python** (3.8 oder neuer, [Download](https://www.python.org/downloads/)):
 
 ```
 python rekordbox_zu_traktor.py

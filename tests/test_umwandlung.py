@@ -226,8 +226,10 @@ class DesktopSymbol(unittest.TestCase):
         with mock.patch.object(rzt.subprocess, "run") as run:
             run.return_value.returncode = 0
             rzt.desktop_symbol()
-        env = run.call_args[1]["env"]
-        self.assertEqual(Path(env["RZT_PROGRAMM"]).name, "rekordbox_zu_traktor.py")
+            self.assertIn("rekordbox_zu_traktor.py", run.call_args[1]["env"]["RZT_ARGUMENTE"])
+            with mock.patch.object(sys, "frozen", True, create=True):
+                self.assertEqual(rzt.desktop_symbol(), rzt.os.path.abspath(sys.executable))
+            self.assertEqual(run.call_args[1]["env"]["RZT_ARGUMENTE"], "")
 
     def test_fehler_wird_gemeldet(self):
         with mock.patch.object(rzt.subprocess, "run") as run:
