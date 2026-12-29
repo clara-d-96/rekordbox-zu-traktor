@@ -1,0 +1,29 @@
+name: Windows-Programm bauen
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versionsnummer, z. B. 2.0"
+        required: true
+permissions:
+  contents: write
+jobs:
+  exe:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --windowed --name Rekordbox-Traktor rekordbox_zu_traktor.py
+      - name: Fertiges Programm kurz testen
+        run: |
+          '<NML VERSION="20"><COLLECTION ENTRIES="0"></COLLECTION></NML>' | Out-File test.nml -Encoding utf8
+          $p = Start-Process dist/Rekordbox-Traktor.exe -ArgumentList "test.nml", "test.xml" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path test.xml)) { throw "Programm startet nicht" }
+      - run: gh release create "v$env:VERSION" dist/Rekordbox-Traktor.exe --target "$env:GITHUB_SHA" --title "Version $env:VERSION" --generate-notes
