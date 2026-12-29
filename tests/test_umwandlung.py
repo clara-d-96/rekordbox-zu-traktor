@@ -221,6 +221,34 @@ class NachRekordbox(unittest.TestCase):
                 rzt.ziel_pruefen(self.nml, ziel)
 
 
+class DesktopSymbol(unittest.TestCase):
+    def test_verknuepfung_zeigt_auf_das_programm(self):
+        with mock.patch.object(rzt.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            rzt.desktop_symbol()
+        env = run.call_args[1]["env"]
+        self.assertEqual(Path(env["RZT_PROGRAMM"]).name, "rekordbox_zu_traktor.py")
+
+    def test_fehler_wird_gemeldet(self):
+        with mock.patch.object(rzt.subprocess, "run") as run:
+            run.return_value.returncode = 1
+            run.return_value.stderr = b"kaputt"
+            with self.assertRaisesRegex(rzt.Fehler, "kaputt"):
+                rzt.desktop_symbol()
+
+    @unittest.skipUnless(rzt.IST_WINDOWS, "nur unter Windows")
+    def test_verknuepfung_wirklich_anlegen(self):
+        with mock.patch.object(rzt, "SYMBOL_NAME", "rzt-test-" + rzt.uuid.uuid4().hex):
+            rzt.desktop_symbol()
+            datei = rzt.SYMBOL_NAME + ".lnk"
+            aus = rzt.subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "$p = Join-Path ([Environment]::GetFolderPath('Desktop')) '" + datei + "'; "
+                 "(New-Object -ComObject WScript.Shell).CreateShortcut($p).Arguments; "
+                 "Remove-Item $p"], capture_output=True, text=True).stdout
+        self.assertIn("rekordbox_zu_traktor.py", aus)
+
+
 class Sprache(unittest.TestCase):
     def tearDown(self):
         rzt.setze_sprache("de")

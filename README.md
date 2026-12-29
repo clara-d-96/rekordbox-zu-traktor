@@ -27,6 +27,8 @@ Benötigt wird [Python](https://www.python.org/downloads/) 3.8 oder neuer. Start
 python rekordbox_zu_traktor.py
 ```
 
+Unter Windows legt der Knopf „Desktop-Symbol anlegen“ eine Verknüpfung an. Danach startet das Programm per Doppelklick.
+
 Oben im Fenster stellst du Richtung und Sprache ein. „Vorschau“ zeigt, was passieren würde, ohne etwas zu verändern.
 
 ### Rekordbox → Traktor
@@ -68,7 +70,7 @@ Manche MP3s beginnen mit einem Info-Frame, den Rekordbox überspringt, Traktor a
 ## Stand
 
 - **Rekordbox → Traktor:** erfolgreich eingesetzt mit einer echten Bibliothek in Traktor Pro 4 unter Windows.
-- **Traktor → Rekordbox:** bisher nur mit nachgebauten Beispieldateien getestet.
+- **Traktor → Rekordbox:** erfolgreich mit einigen echten Tracks in Rekordbox unter Windows getestet.
 
 Andere Versionen und macOS sind noch nicht erprobt. Am besten zuerst mit wenigen Tracks ausprobieren.
 

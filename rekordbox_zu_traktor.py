@@ -34,6 +34,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 ORDNER_NAME = "Rekordbox Import"
+IST_WINDOWS = os.name == "nt"
 MAX_HOTCUES = 8  # Traktor hat 8 Hotcue-Plätze, Rekordbox bis zu 16
 
 # Cue-Typen in Traktor (0-3 sind in beiden Programmen identisch)
@@ -107,6 +108,13 @@ ENGLISCH = {
     "Zusätzlicher Versatz in ms (normalerweise 0):": "Additional offset in ms (normally 0):",
     "Vorschau": "Preview",
     "Übertragen": "Transfer",
+    "Desktop-Symbol anlegen": "Create desktop icon",
+    "Auf dem Desktop liegt jetzt das Symbol „{name}“. Ein Doppelklick darauf startet das "
+    "Programm.\n\nDie Programmdatei muss dafür an ihrem Platz bleiben:\n{pfad}":
+        "There is now an icon called “{name}” on your desktop. Double-click it to start the "
+        "program.\n\nThe program file has to stay where it is:\n{pfad}",
+    "Das Desktop-Symbol konnte nicht angelegt werden: {e}":
+        "The desktop icon could not be created: {e}",
     "Es fehlt noch etwas": "Something is missing",
     "Bitte beide Dateien auswählen.": "Please select both files.",
     "Versatz": "Offset",
@@ -1026,6 +1034,39 @@ def kann_flexibles_grid(nml_pfad):
     return not (m and int(m[1]) < 4)
 
 
+# ---------------------------------------------------------------- Desktop-Symbol
+
+SYMBOL_NAME = "Rekordbox - Traktor"
+
+
+def desktop_symbol():
+    """Windows-Verknüpfung auf dem Desktop anlegen, die ohne Konsolenfenster startet."""
+    programm = os.path.abspath(__file__)
+    python = Path(sys.executable)
+    ohne_konsole = python.with_name("pythonw.exe")
+    # Pfade als Umgebungsvariablen, damit Leer- und Sonderzeichen keine Rolle spielen
+    werte = {"RZT_PYTHON": str(ohne_konsole if ohne_konsole.exists() else python),
+             "RZT_PROGRAMM": programm, "RZT_ORDNER": os.path.dirname(programm),
+             "RZT_NAME": SYMBOL_NAME + ".lnk"}
+    skript = ("$ErrorActionPreference = 'Stop'; "
+              "$ziel = Join-Path ([Environment]::GetFolderPath('Desktop')) $env:RZT_NAME; "
+              "$v = (New-Object -ComObject WScript.Shell).CreateShortcut($ziel); "
+              "$v.TargetPath = $env:RZT_PYTHON; "
+              "$v.Arguments = '\"' + $env:RZT_PROGRAMM + '\"'; "
+              "$v.WorkingDirectory = $env:RZT_ORDNER; "
+              "$v.Save()")
+    try:
+        lauf = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", skript],
+                              env={**os.environ, **werte}, capture_output=True, timeout=60,
+                              creationflags=0x08000000 if IST_WINDOWS else 0)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Fehler(t("Das Desktop-Symbol konnte nicht angelegt werden: {e}", e=e))
+    if lauf.returncode:
+        raise Fehler(t("Das Desktop-Symbol konnte nicht angelegt werden: {e}",
+                       e=lauf.stderr.decode(errors="replace").strip()))
+    return programm
+
+
 # ----------------------------------------------------------------------- Fenster
 
 NACH_TRAKTOR, NACH_REKORDBOX = "Rekordbox → Traktor", "Traktor → Rekordbox"
@@ -1179,6 +1220,20 @@ def fenster():
         ttk.Button(knoepfe, text=t("Vorschau"), command=lambda: los(False)).pack(side="left")
         ttk.Button(knoepfe, text=t("Übertragen"), command=lambda: los(True)
                    ).pack(side="left", padx=8)
+
+        def symbol():
+            try:
+                pfad = desktop_symbol()
+            except Fehler as e:
+                messagebox.showerror(t("Das hat nicht geklappt"), str(e))
+                return
+            zeigen(t("Auf dem Desktop liegt jetzt das Symbol „{name}“. Ein Doppelklick darauf "
+                     "startet das Programm.\n\nDie Programmdatei muss dafür an ihrem Platz "
+                     "bleiben:\n{pfad}", name=SYMBOL_NAME, pfad=pfad))
+
+        if IST_WINDOWS:
+            ttk.Button(knoepfe, text=t("Desktop-Symbol anlegen"), command=symbol
+                       ).pack(side="left", padx=(24, 0))
         zeigen(t(ANLEITUNG_NACH_REKORDBOX if zurueck else ANLEITUNG_NACH_TRAKTOR))
 
     aufbauen()
