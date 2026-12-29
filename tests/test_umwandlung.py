@@ -1,3 +1,4 @@
+import ast
 import sys
 import tempfile
 import unittest
@@ -133,6 +134,111 @@ class Umwandlung(unittest.TestCase):
         with mock.patch.object(rzt, "traktor_laeuft", return_value=True):
             with self.assertRaises(rzt.Fehler):
                 rzt.speichern(nml, self.nml)
+
+
+class NachRekordbox(unittest.TestCase):
+    NML = """<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<NML VERSION="20"><COLLECTION ENTRIES="3">
+<ENTRY TITLE="Eins" ARTIST="A"><LOCATION DIR="/:Musik/:Sub Ordner/:" FILE="Größe &amp;1#.mp3" VOLUME="C:" VOLUMEID="abc"></LOCATION>
+<INFO BITRATE="320000" RANKING="204" IMPORT_DATE="2026/1/5" RELEASE_DATE="2024/3/1"></INFO>
+<TEMPO BPM="120.000000"></TEMPO><MUSICAL_KEY VALUE="21"></MUSICAL_KEY>
+<CUE_V2 NAME="AutoGrid" TYPE="4" START="10100" LEN="0" HOTCUE="-1"><GRID BPM="120.000000"></GRID></CUE_V2>
+<CUE_V2 NAME="Beat Marker" TYPE="4" START="20100" LEN="0" HOTCUE="-1"><GRID BPM="125.000000"></GRID></CUE_V2>
+<CUE_V2 NAME="AutoGrid" TYPE="4" START="10100" LEN="0" HOTCUE="0"></CUE_V2>
+<CUE_V2 NAME="Drop" TYPE="0" START="30000" LEN="0" HOTCUE="1"></CUE_V2>
+<CUE_V2 NAME="n.n." TYPE="5" START="40000" LEN="2000" HOTCUE="2"></CUE_V2>
+<CUE_V2 NAME="n.n." TYPE="3" START="50" LEN="0" HOTCUE="-1"></CUE_V2></ENTRY>
+<ENTRY TITLE="Weg"><LOCATION DIR="/:Musik/:" FILE="weg.wav" VOLUME="C:" VOLUMEID="abc"></LOCATION></ENTRY>
+<ENTRY TITLE="Stream"><LOCATION DIR="" FILE="" VOLUME="" VOLUMEID=""></LOCATION></ENTRY>
+</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="4">
+<NODE TYPE="PLAYLIST" NAME="_LOOPS"><PLAYLIST ENTRIES="0" TYPE="LIST"></PLAYLIST></NODE>
+<NODE TYPE="FOLDER" NAME="Sets"><SUBNODES COUNT="1"><NODE TYPE="PLAYLIST" NAME="Bounce"><PLAYLIST ENTRIES="2" TYPE="LIST">
+<ENTRY><PRIMARYKEY TYPE="TRACK" KEY="C:/:Musik/:weg.wav"></PRIMARYKEY></ENTRY>
+<ENTRY><PRIMARYKEY TYPE="TRACK" KEY="C:/:Musik/:Sub Ordner/:Größe &amp;1#.mp3"></PRIMARYKEY></ENTRY></PLAYLIST></NODE></SUBNODES></NODE>
+<NODE TYPE="PLAYLIST" NAME="X"><PLAYLIST ENTRIES="0" TYPE="LIST"></PLAYLIST></NODE>
+<NODE TYPE="PLAYLIST" NAME="X"><PLAYLIST ENTRIES="0" TYPE="LIST"></PLAYLIST></NODE>
+</SUBNODES></NODE></PLAYLISTS></NML>"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.ordner = Path(tmp.name)
+        self.nml = self.ordner / "collection.nml"
+        self.nml.write_text(self.NML, encoding="utf-8")
+        for name, ersatz in (("os.path.isfile", lambda p: "weg" not in str(p)),
+                             ("rekordbox_zu_traktor.mp3_versatz_ms", lambda p: 26.0)):
+            m = mock.patch(name, side_effect=ersatz)
+            m.start()
+            self.addCleanup(m.stop)
+
+    def lauf(self, **opt):
+        rb, bericht = rzt.nach_rekordbox(self.nml, rzt.Optionen(**opt))
+        return rb, rb.findall("COLLECTION/TRACK"), bericht
+
+    def test_metadaten_und_pfad(self):
+        _, (e,), bericht = self.lauf()
+        self.assertEqual(e.get("Location"),
+                         "file://localhost/C:/Musik/Sub%20Ordner/Gr%C3%B6%C3%9Fe%20%261%23.mp3")
+        self.assertEqual([e.get(k) for k in ("Tonality", "Rating", "BitRate", "DateAdded", "Year")],
+                         ["Am", "204", "320", "2026-01-05", "2024"])
+        self.assertEqual((bericht.datei_fehlt, bericht.kein_dateipfad), (["Weg"], ["Stream"]))
+
+    def test_grid_beginnt_am_track_anfang(self):
+        _, (e,), _ = self.lauf()
+        self.assertEqual([(x.get("Inizio"), x.get("Bpm")) for x in e.findall("TEMPO")],
+                         [("0.074", "120.00"), ("20.074", "125.00")])
+
+    def test_cues(self):
+        _, (e,), _ = self.lauf()
+        self.assertEqual([(m.get("Name"), m.get("Type"), m.get("Start"), m.get("End"), m.get("Num"))
+                          for m in e.findall("POSITION_MARK")],
+                         [("Load", "0", "0.024", None, "-1"), ("Grid", "0", "10.074", None, "0"),
+                          ("Drop", "0", "29.974", None, "1"), ("", "4", "39.974", "41.974", "2")])
+        _, (e,), _ = self.lauf(hotcue_als_memory=True)
+        self.assertEqual(len(e.findall("POSITION_MARK")), 7)
+
+    def test_playlists(self):
+        rb, _, _ = self.lauf()
+        wurzel = rb.find("PLAYLISTS/NODE")
+        self.assertEqual([n.get("Name") for n in wurzel], ["Sets", "X", "X (2)"])
+        self.assertEqual([k.get("Key") for k in wurzel.iter("TRACK")], ["1"])
+
+    def test_hin_und_zurueck(self):
+        """Traktor -> Rekordbox -> Traktor ergibt wieder dieselben Zeiten."""
+        rb, _, _ = self.lauf()
+        xml = self.ordner / "rb.xml"
+        rzt.xml_speichern(rb, xml)
+        nml, _ = rzt.umwandeln(xml, self.nml, rzt.Optionen(ueberschreiben=True))
+        cues = nml.find("COLLECTION/ENTRY").findall("CUE_V2")
+        zeiten = {(c.get("TYPE"), c.get("HOTCUE")): float(c.get("START")) for c in cues
+                  if c.get("TYPE") != "4"}
+        self.assertEqual(zeiten, {("0", "0"): 10100, ("0", "1"): 30000, ("5", "2"): 40000,
+                                  ("0", "-1"): 50})
+
+    def test_ziel_ist_geschuetzt(self):
+        for ziel in (self.nml, self.ordner / "andere.nml"):
+            with self.assertRaises(rzt.Fehler):
+                rzt.ziel_pruefen(self.nml, ziel)
+
+
+class Sprache(unittest.TestCase):
+    def tearDown(self):
+        rzt.setze_sprache("de")
+
+    def test_alle_texte_sind_uebersetzt(self):
+        baum = ast.parse(Path(rzt.__file__).read_text(encoding="utf-8"))
+        texte = [n.args[0].value for n in ast.walk(baum)
+                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "t"
+                 and isinstance(n.args[0], ast.Constant)]
+        texte += [rzt.HINWEIS_TRAKTOR_OFFEN, rzt.ANLEITUNG_NACH_TRAKTOR,
+                  rzt.ANLEITUNG_NACH_REKORDBOX, rzt.IMPORT_IN_REKORDBOX]
+        self.assertGreater(len(texte), 40)
+        self.assertEqual([x for x in texte if x not in rzt.ENGLISCH], [])
+
+    def test_umschalten(self):
+        rzt.setze_sprache("en")
+        self.assertEqual(rzt.t("Vorschau"), "Preview")
+        self.assertIn("Tracks added", rzt.Bericht().text())
 
 
 if __name__ == "__main__":
